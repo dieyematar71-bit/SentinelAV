@@ -1,5 +1,6 @@
 package sn.sentinel.av;
 import android.content.*; import android.content.pm.*; import android.os.Environment;
+import java.security.Signature;
 import java.io.*; import java.net.URL; import java.security.*; import java.security.spec.X509EncodedKeySpec;
 import java.util.*; import javax.net.ssl.HttpsURLConnection;
 
