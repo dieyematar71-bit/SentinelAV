@@ -1,0 +1,22 @@
+plugins { id 'com.android.application' }
+def repo = System.getenv("GITHUB_REPOSITORY") ?: "UTILISATEUR/DEPOT"
+def pw = System.getenv("KEYSTORE_PASSWORD")
+android {
+  namespace 'sn.sentinel.av'
+  compileSdk 34
+  defaultConfig {
+    applicationId 'sn.sentinel.av'
+    minSdk 26
+    targetSdk 34
+    versionCode 1
+    versionName '1.0'
+    buildConfigField 'String', 'DB_URL', "\"https://raw.githubusercontent.com/${repo}/main/db/\""
+    buildConfigField 'String', 'PUBKEY', '"MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAn376ZKXNrgCS5Gc7GUkkI8Lz5wuI2jl+aJ/gGmRunjlBMMYKkNatQCjpV9AvnfjlIDb60INMLW4hx9tAJn9QrI0aajtwXRQ4pQ6vsxgsmv3VUBhId5xjydtZGYqA1TipV9mSp/EL7L+5T5ZBY/iPeomjGClnsWoEVt96ui7snGEsCRNLnN0DeUqQ2Xl8MMG3G7zJ60Bzsy+GpA0YUWleYtrPWz3Iy+6yF8exA39Fwmn0jgUUHfkcj8ubG8sVZy+XSi7JvgP0W9o+eOKXC+COjuS8KqEorrErhfytkDQBPVsDrAiVPX8WbqrUMgVDd5vlPivCfow3xhKTUg96BU5YnisbN9jM2yv4dBzO8CseQCVrKmHNK1sJ9INwnFQgmbbUPnj2EXpSQWZtJzyNC8l81ZBkUYhv+40eQhD8/AEjlWjOW5b3SU1asnMBtcmI7Z2fGrkfipSWn+u6PDLj0JeNQIkZ6k2sktSLy7B703biaOg2gAmvPZ80JlEXbOGlC5GDAgMBAAE="'
+  }
+  buildFeatures { buildConfig true }
+  signingConfigs { release {
+    storeFile file('release.p12'); storeType 'pkcs12'
+    storePassword pw; keyAlias 'sentinel'; keyPassword pw } }
+  buildTypes { release { signingConfig signingConfigs.release } }
+}
+dependencies { implementation 'androidx.work:work-runtime:2.9.1' }
