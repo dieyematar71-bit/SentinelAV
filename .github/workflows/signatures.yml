@@ -1,0 +1,53 @@
+name: Signatures
+on:
+  workflow_dispatch: {}
+  schedule:
+    - cron: "17 6 * * *"
+permissions:
+  contents: write
+jobs:
+  maj:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Télécharger les empreintes
+        env:
+          MB_AUTH_KEY: ${{ secrets.MB_AUTH_KEY }}
+        run: |
+          cat > maj.py <<'EOF'
+          import os, re, time, json, urllib.request, urllib.parse
+          data = urllib.parse.urlencode({"query":"get_file_type","file_type":"apk","limit":1000}).encode()
+          req = urllib.request.Request("https://mb-api.abuse.ch/api/v1/", data,
+                {"Auth-Key": os.environ["MB_AUTH_KEY"]})
+          rep = json.load(urllib.request.urlopen(req, timeout=60))
+          if rep.get("query_status") != "ok":
+              raise SystemExit("Erreur : " + str(rep.get("query_status")))
+          lignes = open("db/signatures.txt", encoding="utf-8").read().split()
+          texte = open("db/signatures.txt", encoding="utf-8").read().splitlines()
+          base = dict(l.split("|", 1) for l in texte[1:] if "|" in l)
+          avant = len(base)
+          for e in rep["data"]:
+              h = e["sha256_hash"].lower()
+              if re.fullmatch("[0-9a-f]{64}", h):
+                  nom = re.sub(r"[^\w .-]", "", e.get("signature") or "APK malveillant")
+                  base.setdefault(h, nom)
+          print("Nouvelles :", len(base) - avant, "Total :", len(base))
+          if len(base) > avant:
+              with open("db/signatures.txt", "w", encoding="utf-8", newline="\n") as f:
+                  f.write("v=%d\n" % time.time())
+                  for h, n in list(base.items())[-60000:]:
+                      f.write(h + "|" + n + "\n")
+          EOF
+          python3 maj.py
+      - name: Signer et publier
+        env:
+          DB_PRIVATE_KEY: ${{ secrets.DB_PRIVATE_KEY }}
+        run: |
+          printf '%s\n' "$DB_PRIVATE_KEY" > /tmp/cle.pem
+          openssl dgst -sha256 -sign /tmp/cle.pem -out db/signatures.sig db/signatures.txt
+          rm /tmp/cle.pem
+          git config user.name "robot"
+          git config user.email "robot@users.noreply.github.com"
+          git add db
+          git diff --cached --quiet || git commit -m "Mise à jour des signatures"
+          git push
