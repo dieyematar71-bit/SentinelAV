@@ -13,6 +13,7 @@ public class MainActivity extends Activity {
     button(l,"Analyser les téléchargements",()->{ if(storage()) scan(()->Core.scanFiles(this)); });
     toggle(l,"Analyse automatique quotidienne","auto",true);
     toggle(l,"Surveiller les nouvelles installations","watch",false);
+    toggle(l,"Bloquer les publicités","ads",false);
     toggle(l,"Rechercher les mises à jour","search",false);
     toggle(l,"Télécharger automatiquement","download",false);
     toggle(l,"Autoriser les données mobiles","mobile",false);
@@ -22,11 +23,21 @@ public class MainActivity extends Activity {
     results=new LinearLayout(this); results.setOrientation(1); l.addView(results);
     if(Build.VERSION.SDK_INT>=33) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},1);
     Job.apply(this); Watch.apply(this);
+    if(Core.prefs(this).getBoolean("ads",false)) ads();
   }
   void button(LinearLayout l,String t,Runnable r){ Button x=new Button(this); x.setText(t); x.setOnClickListener(v->r.run()); l.addView(x); }
   void toggle(LinearLayout l,String t,String k,boolean def){
     Switch x=new Switch(this); x.setText(t); x.setPadding(0,24,0,24); x.setChecked(Core.prefs(this).getBoolean(k,def));
-    x.setOnCheckedChangeListener((v,on)->{ Core.prefs(this).edit().putBoolean(k,on).apply(); Job.apply(this); if(k.equals("watch")) Watch.apply(this); }); l.addView(x);
+    x.setOnCheckedChangeListener((v,on)->{ Core.prefs(this).edit().putBoolean(k,on).apply(); Job.apply(this); if(k.equals("watch")) Watch.apply(this); if(k.equals("ads")) ads(); }); l.addView(x);
+  }
+  void ads(){
+    Intent ask=Core.prefs(this).getBoolean("ads",false)?android.net.VpnService.prepare(this):null;
+    if(ask!=null) startActivityForResult(ask,3); else AdBlock.apply(this);
+  }
+  @Override protected void onActivityResult(int req,int res,Intent data){
+    if(req!=3) return;
+    if(res==RESULT_OK) AdBlock.apply(this);
+    else { Core.prefs(this).edit().putBoolean("ads",false).apply(); recreate(); }
   }
   boolean storage(){
     if(Build.VERSION.SDK_INT>=30){

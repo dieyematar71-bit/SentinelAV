@@ -34,7 +34,7 @@ public class Watch extends Service {
   public static class Boot extends BroadcastReceiver {
     @Override public void onReceive(Context c,Intent i){
       String a=i.getAction();
-      if(Intent.ACTION_BOOT_COMPLETED.equals(a)||Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)) apply(c);
+      if(Intent.ACTION_BOOT_COMPLETED.equals(a)||Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)){ apply(c); AdBlock.apply(c); }
     }
   }
 }
