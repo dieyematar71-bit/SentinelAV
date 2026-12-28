@@ -1,4 +1,5 @@
 package sn.sentinel.av;
+import android.app.AppOpsManager; import android.app.admin.DevicePolicyManager;
 import android.content.*; import android.content.pm.*; import android.os.Environment;
 import java.security.Signature;
 import java.io.*; import java.net.URL; import java.security.*; import java.security.spec.X509EncodedKeySpec;
@@ -56,6 +57,9 @@ class Core {
   static List<Hit> scanApps(Context c){
     Map<String,String> sig=signatures(c); PackageManager pm=c.getPackageManager(); List<Hit> out=new ArrayList<>();
     SharedPreferences cache=c.getSharedPreferences("cache",0); int v=localVersion(c);
+    String services=android.provider.Settings.Secure.getString(c.getContentResolver(),"enabled_accessibility_services");
+    List<ComponentName> admins=((DevicePolicyManager)c.getSystemService(Context.DEVICE_POLICY_SERVICE)).getActiveAdmins();
+    AppOpsManager ops=(AppOpsManager)c.getSystemService(Context.APP_OPS_SERVICE);
     for(PackageInfo p:pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)){
       ApplicationInfo a=p.applicationInfo;
       if(a==null||(a.flags&ApplicationInfo.FLAG_SYSTEM)!=0||p.packageName.equals(c.getPackageName())) continue;
@@ -64,17 +68,35 @@ class Core {
         found=sig.get(sha256(new File(a.sourceDir)));
         if(found==null) cache.edit().putString(p.packageName,key).apply();
       }catch(Exception e){}
-      List<String> risk=new ArrayList<>();
-      if(p.requestedPermissions!=null) for(int i=0;i<p.requestedPermissions.length;i++){
-        String q=p.requestedPermissions[i];
-        boolean granted=(p.requestedPermissionsFlags[i]&PackageInfo.REQUESTED_PERMISSION_GRANTED)!=0;
-        if(granted&&(q.endsWith("_SMS")||q.endsWith("RECORD_AUDIO")||q.endsWith("READ_CONTACTS")))
-          risk.add(q.substring(q.lastIndexOf('.')+1));
+      String level=null; List<String> why=new ArrayList<>();
+      if(found==null && !trusted(c).contains(p.packageName) && sideloaded(pm,p.packageName)){
+        boolean access=services!=null && (":"+services).contains(":"+p.packageName+"/");
+        if(access){ level="RISQUE ÉLEVÉ"; why.add("accessibilité active"); }
+        if(admins!=null) for(ComponentName n:admins) if(n.getPackageName().equals(p.packageName)){ why.add("administrateur"); break; }
+        boolean sms=false, overlay=false;
+        if(p.requestedPermissions!=null) for(int i=0;i<p.requestedPermissions.length;i++){
+          String q=p.requestedPermissions[i];
+          if(q.endsWith("_SMS") && (p.requestedPermissionsFlags[i]&PackageInfo.REQUESTED_PERMISSION_GRANTED)!=0) sms=true;
+          if(q.endsWith("SYSTEM_ALERT_WINDOW")) overlay=ops.checkOpNoThrow(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW,a.uid,p.packageName)==AppOpsManager.MODE_ALLOWED;
+        }
+        if(sms) why.add("SMS");
+        if(overlay) why.add("affichage par-dessus");
+        if(level==null && !why.isEmpty()) level="À vérifier";
+        if(level!=null) why.add("hors magasin connu");
       }
-      if(found!=null||risk.size()>=2){ Hit h=new Hit(); h.pkg=p.packageName; h.malware=found!=null;
-        h.label=found!=null?"MENACE : "+name+" ("+found+")":"À vérifier : "+name+" "+risk; out.add(h); }
+      if(found!=null||level!=null){ Hit h=new Hit(); h.pkg=p.packageName; h.malware=found!=null;
+        h.label=found!=null?"MENACE : "+name+" ("+found+")":level+" : "+name+" "+why;
+        if(found!=null) out.add(0,h); else out.add(h); }
     }
     return out;
+  }
+  static Set<String> trusted(Context c){ return new HashSet<>(prefs(c).getStringSet("trust",new HashSet<>())); }
+  static void trust(Context c,String pkg){ Set<String> s=trusted(c); s.add(pkg); prefs(c).edit().putStringSet("trust",s).apply(); }
+  @SuppressWarnings("deprecation")
+  static boolean sideloaded(PackageManager pm,String pkg){
+    String from=null;
+    try{ from=android.os.Build.VERSION.SDK_INT>=30?pm.getInstallSourceInfo(pkg).getInstallingPackageName():pm.getInstallerPackageName(pkg); }catch(Exception e){}
+    return from==null || !Arrays.asList("com.android.vending","com.transsnet.store","com.sec.android.app.samsungapps","com.huawei.appmarket","com.xiaomi.mipicks").contains(from);
   }
   static List<Hit> scanFiles(Context c){
     List<Hit> out=new ArrayList<>();
